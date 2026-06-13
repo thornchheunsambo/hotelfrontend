@@ -1,0 +1,17 @@
+node_modules
+.output
+.nuxt
+.data
+dist
+.git
+.gitignore
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md
+*.log
+.env
+.env.*
+.DS_Store
+.vscode
+.idea
