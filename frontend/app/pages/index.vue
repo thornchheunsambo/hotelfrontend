@@ -27,7 +27,7 @@
           </div>
 
           <div class="home-hero__media">
-            <img src="/images/hotel-room.svg" alt="Comfortable hotel suite" />
+            <img src="/images/image1.png" alt="Comfortable hotel suite" />
           </div>
         </div>
       </section>
@@ -42,7 +42,10 @@
           <NuxtLink to="/rooms">View all rooms</NuxtLink>
         </div>
 
-        <div class="room-grid">
+        <p v-if="loadingRooms" class="rooms-count">Loading rooms…</p>
+        <p v-else-if="roomsError" class="rooms-count">Couldn't load featured rooms.</p>
+
+        <div v-else class="room-grid">
           <RoomCard v-for="room in featured" :key="room.id" :room="room" />
         </div>
       </section>
@@ -82,9 +85,50 @@
 </template>
 
 <script setup lang="ts">
-import { rooms } from '~/data/rooms'
+import { useRooms, type ApiRoom } from '~/composables/useRooms'
 
-const featured = rooms.slice(0, 3)
+interface DisplayRoom {
+  id: number
+  name: string
+  guests: string
+  price: number
+  category: string
+  rating: string
+  image: string
+}
+
+const typeToCategory: Record<string, string> = {
+  STANDARD: 'Single',
+  COUPLE: 'Couple',
+  DELUXE: 'Deluxe',
+  SUITE: 'Suite',
+  PENTHOUSE: 'Suite'
+}
+
+const featured = ref<DisplayRoom[]>([])
+const loadingRooms = ref(true)
+const roomsError = ref(false)
+
+onMounted(async () => {
+  const { getAllRooms } = useRooms()
+  try {
+    const apiRooms: ApiRoom[] = await getAllRooms()
+    featured.value = apiRooms.slice(0, 3).map((r) => ({
+      id: r.id,
+      name: r.name,
+      guests: `${r.capacity} ${r.capacity === 1 ? 'guest' : 'guests'}`,
+      price: r.price,
+      category: typeToCategory[r.roomType] || 'Single',
+      rating: '4.8',
+      image: r.imageUrl || '/images/hotel-room.svg'
+    }))
+  } catch (err) {
+    console.error('Failed to load featured rooms', err)
+    roomsError.value = true
+  } finally {
+    loadingRooms.value = false
+  }
+})
 
 const features = [
   {

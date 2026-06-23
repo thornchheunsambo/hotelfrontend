@@ -21,7 +21,7 @@ withDefaults(
     heroAlt?: string
   }>(),
   {
-    heroImage: '/images/hotel-room.svg',
+    heroImage: '/images/image2.png',
     heroAlt: 'Modern hotel suite with a city view'
   }
 )

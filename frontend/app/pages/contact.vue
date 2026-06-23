@@ -60,33 +60,49 @@
           </ul>
         </div>
 
-        <form class="contact-form" @submit.prevent="submitted = true">
+        <form class="contact-form" @submit.prevent="handleSubmit">
           <h3>Send us a message</h3>
           <p>We usually reply within a few hours.</p>
 
           <div class="field-grid">
             <div class="field">
               <label for="c-name">Name</label>
-              <input id="c-name" type="text" placeholder="Your name" autocomplete="name" />
+              <input id="c-name" v-model="name" type="text" placeholder="Your name" autocomplete="name" />
             </div>
             <div class="field">
               <label for="c-email">Email</label>
-              <input id="c-email" type="email" placeholder="you@email.com" autocomplete="email" />
+              <input id="c-email" v-model="email" type="email" placeholder="you@email.com" autocomplete="email" />
             </div>
           </div>
 
           <div class="field">
-            <label for="c-subject">Subject</label>
-            <input id="c-subject" type="text" placeholder="How can we help?" />
+            <label for="c-room">Room</label>
+            <select id="c-room" v-model.number="roomId">
+              <option :value="null" disabled>Select a room</option>
+              <option v-for="r in rooms" :key="r.id" :value="r.id">{{ r.name }}</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="c-rating">Rating</label>
+            <select id="c-rating" v-model.number="rating">
+              <option v-for="n in [5, 4, 3, 2, 1]" :key="n" :value="n">{{ n }} star{{ n > 1 ? 's' : '' }}</option>
+            </select>
           </div>
 
           <div class="field field--full">
             <label for="c-message">Message</label>
-            <textarea id="c-message" placeholder="Tell us about your stay or question..."></textarea>
+            <textarea
+              id="c-message"
+              v-model="message"
+              placeholder="Tell us about your stay or question..."
+            ></textarea>
           </div>
 
-          <button class="btn btn--primary btn--block" type="submit">
-            {{ submitted ? 'Thank you, we’ll be in touch!' : 'Send message' }}
+          <p v-if="errorMessage" class="contact-form__error">{{ errorMessage }}</p>
+
+          <button class="btn btn--primary btn--block" type="submit" :disabled="submitting">
+            {{ submitting ? 'Sending…' : submitted ? 'Thank you, we’ll be in touch!' : 'Send message' }}
           </button>
         </form>
       </section>
@@ -97,5 +113,67 @@
 </template>
 
 <script setup lang="ts">
+import { useRooms, type ApiRoom } from '~/composables/useRooms'
+import { useComments } from '~/composables/useComments'
+
+const name = ref('')
+const email = ref('')
+const roomId = ref<number | null>(null)
+const rating = ref(5)
+const message = ref('')
 const submitted = ref(false)
+const submitting = ref(false)
+const errorMessage = ref('')
+
+const rooms = ref<ApiRoom[]>([])
+const { getAllRooms } = useRooms()
+const { createComment } = useComments()
+
+onMounted(async () => {
+  try {
+    rooms.value = await getAllRooms()
+  } catch (err) {
+    console.error('Failed to load rooms', err)
+  }
+})
+
+const handleSubmit = async () => {
+  errorMessage.value = ''
+
+  if (import.meta.client && !localStorage.getItem('token')) {
+    errorMessage.value = 'Please log in before sending a message.'
+    return
+  }
+  if (!roomId.value) {
+    errorMessage.value = 'Please select a room.'
+    return
+  }
+  if (!message.value.trim()) {
+    errorMessage.value = 'Please write a message.'
+    return
+  }
+
+  submitting.value = true
+  try {
+    await createComment({
+      roomId: roomId.value,
+      content: message.value,
+      rating: rating.value
+    })
+    submitted.value = true
+    message.value = ''
+  } catch (err: any) {
+    errorMessage.value = err?.data?.message || 'Could not send your message.'
+  } finally {
+    submitting.value = false
+  }
+}
 </script>
+
+<style scoped>
+.contact-form__error {
+  color: #dc2626;
+  font-size: 0.875rem;
+  margin: 0.5rem 0;
+}
+</style>

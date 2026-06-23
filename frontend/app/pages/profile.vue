@@ -4,20 +4,21 @@
       <div class="account-card__head">
         <div>
           <h2>Personal information</h2>
-          <p>Member since {{ user.memberSince }}</p>
+          <p v-if="profile">Member since {{ formatDate(profile.createdAt) }}</p>
         </div>
       </div>
 
-      <form @submit.prevent="saveProfile">
-        <div class="field-grid">
-          <div class="field">
-            <label for="p-first">First name</label>
-            <input id="p-first" v-model="form.firstName" type="text" />
-          </div>
-          <div class="field">
-            <label for="p-last">Last name</label>
-            <input id="p-last" v-model="form.lastName" type="text" />
-          </div>
+      <p v-if="loadingProfile">Loading profile…</p>
+
+      <form v-else @submit.prevent="saveProfile">
+        <div class="field field--full">
+          <label for="p-username">Username</label>
+          <input id="p-username" :value="profile?.username" type="text" disabled />
+        </div>
+
+        <div class="field field--full">
+          <label for="p-fullname">Full name</label>
+          <input id="p-fullname" v-model="form.fullName" type="text" />
         </div>
 
         <div class="field-grid">
@@ -31,24 +32,12 @@
           </div>
         </div>
 
-        <div class="field field--full">
-          <label for="p-address">Address</label>
-          <input id="p-address" v-model="form.address" type="text" />
-        </div>
-
-        <div class="field-grid">
-          <div class="field">
-            <label for="p-city">City</label>
-            <input id="p-city" v-model="form.city" type="text" />
-          </div>
-          <div class="field">
-            <label for="p-country">Country</label>
-            <input id="p-country" v-model="form.country" type="text" />
-          </div>
-        </div>
+        <p v-if="profileError" class="form-error">{{ profileError }}</p>
 
         <div class="form-actions">
-          <button class="btn btn--primary" type="submit">Save changes</button>
+          <button class="btn btn--primary" type="submit" :disabled="savingProfile">
+            {{ savingProfile ? 'Saving…' : 'Save changes' }}
+          </button>
           <span v-if="savedProfile" class="form-saved">✓ Saved</span>
         </div>
       </form>
@@ -62,25 +51,47 @@
         </div>
       </div>
 
-      <form @submit.prevent="savedPassword = true">
+      <form @submit.prevent="updatePassword">
         <div class="field field--full">
           <label for="p-current">Current password</label>
-          <input id="p-current" type="password" placeholder="Enter current password" autocomplete="current-password" />
+          <input
+            id="p-current"
+            v-model="passwordForm.currentPassword"
+            type="password"
+            placeholder="Enter current password"
+            autocomplete="current-password"
+          />
         </div>
 
         <div class="field-grid">
           <div class="field">
             <label for="p-new">New password</label>
-            <input id="p-new" type="password" placeholder="Enter new password" autocomplete="new-password" />
+            <input
+              id="p-new"
+              v-model="passwordForm.newPassword"
+              type="password"
+              placeholder="Enter new password"
+              autocomplete="new-password"
+            />
           </div>
           <div class="field">
             <label for="p-confirm">Confirm password</label>
-            <input id="p-confirm" type="password" placeholder="Re-enter new password" autocomplete="new-password" />
+            <input
+              id="p-confirm"
+              v-model="passwordForm.confirmPassword"
+              type="password"
+              placeholder="Re-enter new password"
+              autocomplete="new-password"
+            />
           </div>
         </div>
 
+        <p v-if="passwordError" class="form-error">{{ passwordError }}</p>
+
         <div class="form-actions">
-          <button class="btn btn--outline" type="submit">Update password</button>
+          <button class="btn btn--outline" type="submit" :disabled="savingPassword">
+            {{ savingPassword ? 'Updating…' : 'Update password' }}
+          </button>
           <span v-if="savedPassword" class="form-saved">✓ Password updated</span>
         </div>
       </form>
@@ -89,22 +100,106 @@
 </template>
 
 <script setup lang="ts">
-import { user } from '~/data/user'
+import { useAuth } from '~/composables/useAuth'
+
+const { getMyProfile, updateProfile, changePassword } = useAuth()
+
+const profile = ref<any>(null)
+const loadingProfile = ref(true)
+const profileError = ref('')
+const savingProfile = ref(false)
+const savedProfile = ref(false)
 
 const form = reactive({
-  firstName: user.firstName,
-  lastName: user.lastName,
-  email: user.email,
-  phone: user.phone,
-  address: user.address,
-  city: user.city,
-  country: user.country
+  fullName: '',
+  email: '',
+  phone: ''
 })
 
-const savedProfile = ref(false)
+const passwordForm = reactive({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+const passwordError = ref('')
+const savingPassword = ref(false)
 const savedPassword = ref(false)
 
-const saveProfile = () => {
-  savedProfile.value = true
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+
+onMounted(async () => {
+  try {
+    const data = await getMyProfile()
+    profile.value = data
+    form.fullName = data.fullName
+    form.email = data.email
+    form.phone = data.phone || ''
+  } catch (err: any) {
+    profileError.value = err?.data?.message || 'Could not load profile.'
+  } finally {
+    loadingProfile.value = false
+  }
+})
+
+const saveProfile = async () => {
+  profileError.value = ''
+  savedProfile.value = false
+  savingProfile.value = true
+  try {
+    const updated = await updateProfile({
+      fullName: form.fullName,
+      email: form.email,
+      phone: form.phone
+    })
+    profile.value = updated
+    savedProfile.value = true
+  } catch (err: any) {
+    profileError.value = err?.data?.message || 'Could not save changes.'
+  } finally {
+    savingProfile.value = false
+  }
+}
+
+const updatePassword = async () => {
+  passwordError.value = ''
+  savedPassword.value = false
+
+  if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+    passwordError.value = 'Please fill in both password fields.'
+    return
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    passwordError.value = 'New passwords do not match.'
+    return
+  }
+  if (passwordForm.newPassword.length < 6) {
+    passwordError.value = 'New password must be at least 6 characters.'
+    return
+  }
+
+  savingPassword.value = true
+  try {
+    await changePassword({
+      currentPassword: passwordForm.currentPassword,
+      newPassword: passwordForm.newPassword
+    })
+    savedPassword.value = true
+    passwordForm.currentPassword = ''
+    passwordForm.newPassword = ''
+    passwordForm.confirmPassword = ''
+  } catch (err: any) {
+    passwordError.value = err?.data?.message || 'Could not update password.'
+  } finally {
+    savingPassword.value = false
+  }
 }
 </script>
+
+<style scoped>
+.form-error {
+  color: #dc2626;
+  font-size: 0.875rem;
+  margin: 0.5rem 0;
+}
+</style>

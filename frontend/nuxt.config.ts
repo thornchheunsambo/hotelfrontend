@@ -21,5 +21,18 @@ export default defineNuxtConfig({
         }
       ]
     }
+  },
+  runtimeConfig: {
+    public: {
+      apiBase: '/api'
+    }
+  },
+  nitro: {
+    devProxy: {
+      '/api': {
+        target: 'https://hotelbookingwebsiteprod.onrender.com/api',
+        changeOrigin: true
+      }
+    }
   }
 })
